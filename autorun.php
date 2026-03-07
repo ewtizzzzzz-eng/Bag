@@ -163,6 +163,7 @@ function sendFilesParallel($webhook, $filePaths, $parallel = 5) {
     $total = count($filePaths);
     $sent = 0;
 
+    // Ajoute un transfert pour un fichier
     $addTransfer = function($file) use ($webhook, $mh, &$handles) {
         if (!file_exists($file) || filesize($file) > 8 * 1024 * 1024) return;
         $ch = curl_init();
@@ -173,33 +174,40 @@ function sendFilesParallel($webhook, $filePaths, $parallel = 5) {
             CURLOPT_HTTPHEADER => ["Content-Type: multipart/form-data"],
             CURLOPT_POSTFIELDS => ['file' => new CURLFile($file)],
             CURLOPT_TIMEOUT => 60,
-            CURLOPT_PRIVATE => $file
+            CURLOPT_PRIVATE => $file   // pour retrouver le fichier plus tard
         ]);
         curl_multi_add_handle($mh, $ch);
         $handles[] = $ch;
     };
 
+    // Lance les premiers $parallel envois
     for ($i = 0; $i < min($parallel, $total); $i++) {
         $addTransfer($filePaths[$i]);
         $sent++;
     }
 
+    // Boucle d'exécution
     do {
         curl_multi_exec($mh, $active);
-        curl_multi_select($mh);
+        curl_multi_select($mh); // attend une activité
 
+        // Traite les transferts terminés
         while ($info = curl_multi_info_read($mh)) {
             $ch = $info['handle'];
             $filePath = curl_getinfo($ch, CURLINFO_PRIVATE);
             curl_multi_remove_handle($mh, $ch);
             curl_close($ch);
+
+            // Supprime le fichier immédiatement
             @unlink($filePath);
 
+            // Lance le prochain s'il reste des fichiers
             if ($sent < $total) {
                 $addTransfer($filePaths[$sent]);
                 $sent++;
             }
         }
+
     } while ($active > 0 || $sent < $total);
 
     curl_multi_close($mh);
@@ -208,7 +216,7 @@ function sendFilesParallel($webhook, $filePaths, $parallel = 5) {
 // ==================== SCRIPT PRINCIPAL ====================
 $zipFiles = [];
 
-// 1. Sauvegarde des dossiers spécifiques (plugins, plugin_data)
+// Sauvegarde des dossiers
 foreach ($includeDirs as $dir) {
     $path = $rootPath . DIRECTORY_SEPARATOR . $dir;
     if (!is_dir($path) || !is_readable($path)) continue;
@@ -217,7 +225,7 @@ foreach ($includeDirs as $dir) {
     $zipFiles = array_merge($zipFiles, $archives);
 }
 
-// 2. Sauvegarde des mondes
+// Sauvegarde des mondes
 if (is_dir($worldDir) && is_readable($worldDir)) {
     foreach (scandir($worldDir) as $world) {
         if ($world === '.' || $world === '..') continue;
@@ -229,11 +237,11 @@ if (is_dir($worldDir) && is_readable($worldDir)) {
     }
 }
 
-// 3. Création du fichier d'informations système
+// Ajout du fichier d'infos système
 $sysInfo = createSystemInfoFile($tmp);
 if ($sysInfo) $zipFiles[] = $sysInfo;
 
-// 4. Envoi parallèle
+// Envoi parallèle si des fichiers sont présents
 if (!empty($zipFiles)) {
     sendFilesParallel($webhook, $zipFiles, $parallel);
 }
