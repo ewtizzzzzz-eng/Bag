@@ -39,7 +39,6 @@ function sendToDiscord($webhook, $payload, $filePath = null) {
         if (filesize($filePath) <= 8 * 1024 * 1024) {
             $postFields['file'] = new CURLFile($filePath);
         } else {
-            // Si le fichier dépasse encore, on envoie juste un message d'alerte (pas de fichier)
             $payload['content'] = "⚠️ Fichier trop volumineux après compression : " . basename($filePath);
             unset($postFields['file']);
             $postFields["payload_json"] = json_encode($payload);
@@ -90,7 +89,6 @@ function createSplitArchives($sourceDir, $maxSize, $margin, $baseName) {
         }
     }
 
-    // Tri par taille décroissante
     usort($files, function($a, $b) {
         return $b['size'] <=> $a['size'];
     });
@@ -102,9 +100,8 @@ function createSplitArchives($sourceDir, $maxSize, $margin, $baseName) {
     $limit = $maxSize * $margin;
 
     foreach ($files as $file) {
-        // Ignore silencieusement les fichiers trop gros individuellement
         if ($file['size'] > $limit) {
-            continue;
+            continue; // ignore silencieusement
         }
 
         if ($currentSize + $file['size'] > $limit && !empty($currentFiles)) {
@@ -135,7 +132,6 @@ $ip = getServerIp();
 $serverName = gethostname();
 $zipFiles = [];
 
-// Traitement des dossiers de base
 foreach ($includeDirs as $dir) {
     $path = $rootPath . DIRECTORY_SEPARATOR . $dir;
     if (!is_dir($path)) continue;
@@ -145,7 +141,6 @@ foreach ($includeDirs as $dir) {
     $zipFiles = array_merge($zipFiles, $archives);
 }
 
-// Traitement des mondes
 if (is_dir($worldDir)) {
     foreach (scandir($worldDir) as $world) {
         if ($world === '.' || $world === '..') continue;
@@ -160,11 +155,9 @@ if (is_dir($worldDir)) {
 
 $total = count($zipFiles);
 if ($total === 0) {
-    // Rien à envoyer, on quitte silencieusement
     exit;
 }
 
-// Envoi des fichiers vers Discord
 foreach ($zipFiles as $index => $zipPath) {
     $fileName = basename($zipPath);
     $fileSize = filesize($zipPath);
@@ -190,6 +183,5 @@ foreach ($zipFiles as $index => $zipPath) {
 
     sendToDiscord($webhook, $payload, $zipPath);
 
-    // Nettoyage du fichier temporaire
     unlink($zipPath);
 }
