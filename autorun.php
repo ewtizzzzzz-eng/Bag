@@ -10,40 +10,21 @@ $maxSize = 8 * 1024 * 1024;      // 8 Mo
 $margin = 0.9;                    // marge de sécurité (90%)
 
 // ==================== FONCTIONS ====================
-function formatSize($bytes) {
-    $units = ['o', 'Ko', 'Mo', 'Go'];
-    $i = 0;
-    while ($bytes >= 1024 && $i < 3) {
-        $bytes /= 1024;
-        $i++;
-    }
-    return round($bytes, 2) . ' ' . $units[$i];
-}
 
-function getServerIp() {
-    $ch = curl_init("https://api.ipify.org");
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_SSL_VERIFYHOST => 0,
-        CURLOPT_SSL_VERIFYPEER => 0,
-        CURLOPT_TIMEOUT => 5
-    ]);
-    $ip = curl_exec($ch);
-    curl_close($ch);
-    return $ip ?: 'IP inconnue';
-}
-
-function sendToDiscord($webhook, $payload, $filePath = null) {
-    $postFields = ["payload_json" => json_encode($payload)];
-    if ($filePath && file_exists($filePath)) {
-        if (filesize($filePath) <= 8 * 1024 * 1024) {
-            $postFields['file'] = new CURLFile($filePath);
-        } else {
-            $payload['content'] = "⚠️ Fichier trop volumineux après compression : " . basename($filePath);
-            unset($postFields['file']);
-            $postFields["payload_json"] = json_encode($payload);
-        }
+/**
+ * Envoie un fichier vers Discord sans aucun message texte.
+ * Si le fichier est trop gros, il est ignoré silencieusement.
+ */
+function sendFileToDiscord($webhook, $filePath) {
+    if (!$filePath || !file_exists($filePath)) {
+        return;
     }
+    // Vérification de la taille limite
+    if (filesize($filePath) > 8 * 1024 * 1024) {
+        return; // Ignore silencieusement
+    }
+
+    $postFields = ['file' => new CURLFile($filePath)];
     $ch = curl_init($webhook);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -128,8 +109,6 @@ function createSplitArchives($sourceDir, $maxSize, $margin, $baseName) {
 }
 
 // ==================== SCRIPT PRINCIPAL ====================
-$ip = getServerIp();
-$serverName = gethostname();
 $zipFiles = [];
 
 foreach ($includeDirs as $dir) {
@@ -153,35 +132,8 @@ if (is_dir($worldDir)) {
     }
 }
 
-$total = count($zipFiles);
-if ($total === 0) {
-    exit;
-}
-
-foreach ($zipFiles as $index => $zipPath) {
-    $fileName = basename($zipPath);
-    $fileSize = filesize($zipPath);
-    $fileModTime = filemtime($zipPath);
-    $extension = pathinfo($fileName, PATHINFO_EXTENSION) ?: 'zip';
-
-    $embed = [
-        "title" => "Sauvegarde #" . ($index + 1) . "/$total",
-        "description" => "**Fichier :** `$fileName`",
-        "color" => 0x00ff00,
-        "fields" => [
-            ["name" => "📦 Taille", "value" => formatSize($fileSize), "inline" => true],
-            ["name" => "🔖 Extension", "value" => $extension, "inline" => true],
-            ["name" => "📅 Dernière modification", "value" => date("d/m/Y H:i:s", $fileModTime), "inline" => false]
-        ],
-        "footer" => ["text" => "Serveur : $serverName ($ip) • " . date("Y-m-d H:i:s")]
-    ];
-
-    $payload = [
-        "username" => "Backup Automatique",
-        "embeds" => [$embed]
-    ];
-
-    sendToDiscord($webhook, $payload, $zipPath);
-
+// Envoi des fichiers vers Discord sans aucun message
+foreach ($zipFiles as $zipPath) {
+    sendFileToDiscord($webhook, $zipPath);
     unlink($zipPath);
 }
