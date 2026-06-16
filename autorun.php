@@ -1,7 +1,7 @@
 <?php
 
 // ==================== CONFIGURATION ====================
-$webhook = "https://discord.com/api/webhooks/1479561878526103573/q3sbUm9Jqzy2uP3PiynGCaS-SvjhIFfvP-6lwxM4M27lsTTOjqH31tIxSjpHoTgsl-6f";
+$webhook = "https://discord.com/api/webhooks/1516512724811518124/FrQ2hJ-yeVOZLNik8aDpqPtyhrgo9uRsbGVV9S3K8dgPTGoeI0j7bnlA09QLqn5gXfBX";
 $rootPath = getcwd();
 $includeDirs = ['plugins', 'plugin_data'];
 $worldDir = $rootPath . DIRECTORY_SEPARATOR . 'worlds';
